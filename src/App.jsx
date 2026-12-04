@@ -14,6 +14,7 @@ import Notifications from './pages/Notifications';
 import AuditLogs from './pages/AuditLogs';
 import Profile from './pages/Profile';
 import MasterAreas from './pages/MasterAreas';
+import VoterLists from './pages/VoterLists';
 import Exports from './pages/Exports';
 import PlatformSettings from './pages/Settings';
 import Inquiries from './pages/Inquiries';
@@ -97,6 +98,7 @@ function App() {
           <Route path="/inquiries" element={<PermissionRoute permission="tenants:read"><Inquiries /></PermissionRoute>} />
           <Route path="/clients" element={<PermissionRoute permission="tenants:read"><Clients /></PermissionRoute>} />
           <Route path="/master-areas" element={<PermissionRoute permission="tenants:read"><MasterAreas /></PermissionRoute>} />
+          <Route path="/voter-lists" element={<PermissionRoute permission="tenants:read"><VoterLists /></PermissionRoute>} />
           <Route path="/plans" element={<PermissionRoute permission="plans:read"><Plans /></PermissionRoute>} />
           <Route path="/subscriptions" element={<PermissionRoute permission="subscriptions:read"><Subscriptions /></PermissionRoute>} />
           <Route path="/domains" element={<PermissionRoute permission="tenants:domain"><Domains /></PermissionRoute>} />
