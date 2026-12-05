@@ -15,6 +15,8 @@ import tenantsService from '../services/tenants.service';
 import plansService from '../services/plans.service';
 import masterAreasService from '../services/masterAreas.service';
 import OnboardingWizardModal from '../components/OnboardingWizardModal';
+import SocialMetaFields from '../components/SocialMetaFields';
+import TenantWebsiteManagerModal from '../components/TenantWebsiteManagerModal';
 import { generateStandardPrivacyPolicy, generateStandardTerms } from '../utils/legalTemplates';
 
 const BRAND_COLOR_PRESETS = [
@@ -200,6 +202,9 @@ export default function Clients() {
   const [tenantUsage, setTenantUsage] = useState(null);
   const [loadingUsage, setLoadingUsage] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
+  const [websiteManagerClient, setWebsiteManagerClient] = useState(null);
+  const [editSyncing, setEditSyncing] = useState(false);
+  const [editSyncResult, setEditSyncResult] = useState(null);
 
   function toggleAreaExpand(id) {
     setExpandedAreaIds(prev => ({
@@ -613,6 +618,14 @@ export default function Clients() {
         gstin: '',
         billingState: '',
         billingAddress: '',
+        socialIntegration: {
+          enabled: false,
+          graphVersion: 'v27.0',
+          facebookPageId: '',
+          instagramBusinessId: '',
+          metaAccessToken: '',
+          syncIntervalMs: 60000,
+        },
       });
     }
     if (type === 'VIEW' && client) {
@@ -677,18 +690,40 @@ export default function Clients() {
       }
     }
     if (type === 'EDIT' && client) {
-      setForm({
-        name: client.name || '',
-        customDomain: client.customDomain || '',
-        leaderName: client.branding?.leaderName || '',
-        contactPerson: client.contactPerson || '',
-        mobileNumber: client.mobileNumber || '',
-        email: client.email || '',
-        electionType: client.electionType || 'other',
-        gstin: client.gstin || '',
-        billingState: client.billingState || '',
-        billingAddress: client.billingAddress || '',
+      setEditSyncResult(null);
+      const mapClientToEditForm = (src) => ({
+        name: src.name || '',
+        customDomain: src.customDomain || '',
+        leaderName: src.branding?.leaderName || '',
+        contactPerson: src.contactPerson || '',
+        mobileNumber: src.mobileNumber || '',
+        email: src.email || '',
+        electionType: src.electionType || 'other',
+        gstin: src.gstin || '',
+        billingState: src.billingState || '',
+        billingAddress: src.billingAddress || '',
+        socialIntegration: {
+          enabled: Boolean(src.socialIntegration?.enabled),
+          graphVersion: src.socialIntegration?.graphVersion || 'v27.0',
+          facebookPageId: src.socialIntegration?.facebookPageId || '',
+          instagramBusinessId: src.socialIntegration?.instagramBusinessId || '',
+          metaAccessToken: '',
+          syncIntervalMs: src.socialIntegration?.syncIntervalMs || 60000,
+          accessTokenConfigured: Boolean(src.socialIntegration?.accessTokenConfigured),
+          tokenHint: src.socialIntegration?.tokenHint || null,
+          clearAccessToken: false,
+        },
       });
+      setForm(mapClientToEditForm(client));
+      try {
+        const fresh = await tenantsService.getOne(client._id);
+        if (fresh) {
+          setSelectedClient(fresh);
+          setForm(mapClientToEditForm(fresh));
+        }
+      } catch {
+        // fallback to table record if single fetch fails
+      }
     }
     if (type === 'BRANDING' && client) {
       const defaultSlides = [
@@ -813,6 +848,36 @@ export default function Clients() {
     }
   }
 
+  async function handleEditTestSocialSync() {
+    if (!selectedClient?._id) return;
+    try {
+      setEditSyncing(true);
+      setEditSyncResult(null);
+      const res = await tenantsService.updateSocialIntegration(
+        selectedClient._id,
+        form.socialIntegration || {},
+      );
+      if (res?.tenant?.socialIntegration) {
+        setForm((f) => ({
+          ...f,
+          socialIntegration: {
+            ...res.tenant.socialIntegration,
+            metaAccessToken: '',
+          },
+        }));
+      }
+      setEditSyncResult(res?.syncResult || null);
+      await loadClients();
+    } catch (e) {
+      setEditSyncResult({
+        skipped: true,
+        reason: e?.response?.data?.message || 'Sync test failed',
+      });
+    } finally {
+      setEditSyncing(false);
+    }
+  }
+
   async function handleBranding() {
     try {
       setSaving(true);
@@ -829,11 +894,32 @@ export default function Clients() {
   async function handleToggleFeature(featureKey, isEnabled) {
     try {
       await tenantsService.toggleFeature(selectedClient._id, featureKey, isEnabled);
-      setFeatures(prev =>
-        prev.map(f => f.featureKey === featureKey ? { ...f, isEnabled } : f)
-      );
+      setFeatures(prev => {
+        const exists = prev.some(f => f.featureKey === featureKey);
+        if (exists) {
+          return prev.map(f => f.featureKey === featureKey ? { ...f, isEnabled } : f);
+        }
+        return [...prev, { featureKey, isEnabled }];
+      });
     } catch (e) {
       setError('Feature toggle failed');
+    }
+  }
+
+  async function handleToggleAllFeatures(isEnabled) {
+    if (!selectedClient?._id) return;
+    try {
+      setSaving(true);
+      await Promise.all(
+        FEATURE_KEYS.map(({ key }) =>
+          tenantsService.toggleFeature(selectedClient._id, key, isEnabled)
+        )
+      );
+      setFeatures(FEATURE_KEYS.map(({ key }) => ({ featureKey: key, isEnabled })));
+    } catch {
+      setError('Bulk feature update failed');
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -2972,6 +3058,14 @@ export default function Clients() {
                       />
                     </div>
                   </div>
+
+                  {/* Per-Tenant Meta Social Feed Credentials during Registration */}
+                  <SocialMetaFields
+                    value={form.socialIntegration}
+                    onChange={(next) =>
+                      setForm((f) => ({ ...f, socialIntegration: next }))
+                    }
+                  />
                 </div>
               )}
 
@@ -3097,6 +3191,17 @@ export default function Clients() {
                       />
                     </div>
                   </div>
+
+                  {/* Per-Tenant Meta Social Feed Credentials */}
+                  <SocialMetaFields
+                    value={form.socialIntegration}
+                    onChange={(next) =>
+                      setForm((f) => ({ ...f, socialIntegration: next }))
+                    }
+                    onTestSync={handleEditTestSocialSync}
+                    syncing={editSyncing}
+                    syncResult={editSyncResult}
+                  />
                 </div>
               )}
 
@@ -3741,7 +3846,31 @@ export default function Clients() {
 
               {/* FEATURES */}
               {modalType === 'FEATURES' && (
-                <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-gray-100">
+                    <span className="text-xs font-semibold text-gray-500">
+                      {features.filter(f => f.isEnabled).length}/{FEATURE_KEYS.length} modules enabled
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleToggleAllFeatures(true)}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold hover:bg-emerald-100 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        Enable All ({FEATURE_KEYS.length})
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleToggleAllFeatures(false)}
+                        className="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-600 border border-gray-200 text-xs font-bold hover:bg-gray-200 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        Disable All
+                      </button>
+                    </div>
+                  </div>
+                  <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
                   {FEATURE_KEYS.map(({ key, label }) => {
                     const f = features.find(x => x.featureKey === key);
                     return (
@@ -3754,6 +3883,7 @@ export default function Clients() {
                       </div>
                     );
                   })}
+                  </div>
                 </div>
               )}
 
@@ -4221,6 +4351,19 @@ export default function Clients() {
               onClick={() => {
                 const c = activeMenu.client;
                 setActiveMenu(null);
+                setWebsiteManagerClient(c);
+              }}
+              className="w-full px-3 py-2 text-left flex items-center gap-2 text-sky-700 hover:bg-sky-50 transition-colors cursor-pointer font-medium"
+            >
+              <Globe className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+              <span>Website & Social CMS</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const c = activeMenu.client;
+                setActiveMenu(null);
                 openModal('FEATURES', c);
               }}
               className="w-full px-3 py-2 text-left flex items-center gap-2 text-indigo-700 hover:bg-indigo-50 transition-colors cursor-pointer font-medium"
@@ -4276,6 +4419,14 @@ export default function Clients() {
           </div>
         </div>,
         document.body
+      )}
+
+      {websiteManagerClient && (
+        <TenantWebsiteManagerModal
+          client={websiteManagerClient}
+          onClose={() => setWebsiteManagerClient(null)}
+          onSaved={() => loadClients()}
+        />
       )}
     </div>
   );

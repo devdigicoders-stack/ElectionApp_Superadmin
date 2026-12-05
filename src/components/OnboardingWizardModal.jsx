@@ -9,6 +9,7 @@ import {
 import tenantsService from '../services/tenants.service';
 import plansService from '../services/plans.service';
 import masterAreasService from '../services/masterAreas.service';
+import SocialMetaFields from './SocialMetaFields';
 import { generateStandardPrivacyPolicy, generateStandardTerms } from '../utils/legalTemplates';
 
 const BRAND_COLOR_PRESETS = [
@@ -289,6 +290,16 @@ export default function OnboardingWizardModal({ isOpen, onClose, onSuccess }) {
       email: '',
       password: '',
       role: 'leader',
+    },
+
+    // Social Media Integration (Meta Graph API)
+    socialIntegration: {
+      enabled: false,
+      graphVersion: 'v27.0',
+      facebookPageId: '',
+      instagramBusinessId: '',
+      metaAccessToken: '',
+      syncIntervalMs: 60000,
     },
   });
 
@@ -1255,6 +1266,7 @@ export default function OnboardingWizardModal({ isOpen, onClose, onSuccess }) {
           password: form.adminUser.password,
           role: form.adminUser.role || 'leader',
         },
+        socialIntegration: form.socialIntegration,
       };
 
       const result = await tenantsService.onboardFull(payload);
@@ -1312,6 +1324,27 @@ export default function OnboardingWizardModal({ isOpen, onClose, onSuccess }) {
     setSuccessData(null);
     setCurrentStep(1);
     setError('');
+    setForm(f => ({
+      ...f,
+      name: '',
+      slug: '',
+      leaderName: '',
+      contactPerson: '',
+      mobileNumber: '',
+      email: '',
+      gstin: '',
+      billingState: '',
+      billingAddress: '',
+      customDomain: '',
+      socialIntegration: {
+        enabled: false,
+        graphVersion: 'v27.0',
+        facebookPageId: '',
+        instagramBusinessId: '',
+        metaAccessToken: '',
+        syncIntervalMs: 60000,
+      },
+    }));
     onClose();
   }
 
@@ -1594,6 +1627,14 @@ export default function OnboardingWizardModal({ isOpen, onClose, onSuccess }) {
                   />
                 </div>
               </div>
+
+              {/* Per-Tenant Meta Social Feed Credentials right inside Step 1 Registration */}
+              <SocialMetaFields
+                value={form.socialIntegration}
+                onChange={(next) =>
+                  setForm((f) => ({ ...f, socialIntegration: next }))
+                }
+              />
             </div>
           )}
 
@@ -2630,6 +2671,14 @@ export default function OnboardingWizardModal({ isOpen, onClose, onSuccess }) {
                     </div>
                   </div>
                 </div>
+
+                {/* Per-Tenant Meta Social Feed Credentials */}
+                <SocialMetaFields
+                  value={form.socialIntegration}
+                  onChange={(next) =>
+                    setForm((f) => ({ ...f, socialIntegration: next }))
+                  }
+                />
               </div>
             </div>
           )}

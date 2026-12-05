@@ -12,11 +12,13 @@ const FEATURE_OPTIONS = [
   { key: 'polls', label: 'Polls' },
   { key: 'membership', label: 'Membership' },
   { key: 'volunteers', label: 'Volunteers' },
-  { key: 'gallery', label: 'Gallery' },
+  { key: 'gallery', label: 'Gallery (Photo & Video)' },
   { key: 'manifesto', label: 'Manifesto' },
   { key: 'poster_generator', label: 'Poster Generator' },
   { key: 'notifications', label: 'Notifications' },
   { key: 'banners', label: 'Banners' },
+  { key: 'news', label: 'Blogs & News' },
+  { key: 'payments', label: 'Payments & Contributions' },
 ];
 
 const BILLING_CYCLES = ['monthly', 'quarterly', 'yearly', 'one_time'];
@@ -444,7 +446,28 @@ export default function Plans() {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">Features (select karo)</label>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="block text-sm font-semibold text-gray-700">
+                        Features (select karo) — {form.features.length}/{FEATURE_OPTIONS.length}
+                      </label>
+                      <div className="flex items-center gap-2 text-xs font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setForm(f => ({ ...f, features: FEATURE_OPTIONS.map(o => o.key) }))}
+                          className="text-emerald-700 hover:underline cursor-pointer"
+                        >
+                          Select All
+                        </button>
+                        <span className="text-gray-300">|</span>
+                        <button
+                          type="button"
+                          onClick={() => setForm(f => ({ ...f, features: [] }))}
+                          className="text-gray-500 hover:underline cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
                     <div className="grid grid-cols-2 gap-2">
                       {FEATURE_OPTIONS.map(({ key, label }) => (
                         <label key={key} className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
